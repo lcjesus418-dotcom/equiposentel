@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>Entel · Lista de Precios</title>
+  <script src="../assets/js/xlsx.full.min.js"></script>
+  <script>try{document.documentElement.setAttribute("data-theme",localStorage.getItem("entel-theme")==="dark"?"dark":"light")}catch(e){}</script>
+  <meta name="theme-color" content="#ffffff" id="meta-theme">
+  <link rel="stylesheet" href="../assets/css/estilos.css">
+
+  <!-- Pantalla de carga mientras verifica sesión -->
+  <style>
+    #auth-loading{
+      position:fixed;inset:0;background:var(--w);z-index:9999;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+    }
+    #auth-loading.hide{opacity:0;pointer-events:none;transition:opacity .3s}
+    .al-logo{display:flex;align-items:center;gap:10px}
+    .al-mk{width:44px;height:44px;background:#1a56db;color:#fff;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800}
+    .al-tx{font-size:20px;font-weight:700;color:var(--g900)}.al-tx span{color:#1a56db}
+    .al-spin{width:28px;height:28px;border:3px solid var(--g200);border-top-color:var(--bl);border-radius:50%;animation:spin .7s linear infinite}
+    .al-msg{font-size:13px;color:var(--g400)}
+    @keyframes spin{to{transform:rotate(360deg)}}
+  </style>
+</head>
+<body>
+
+<!-- Pantalla de verificación de sesión -->
+<div id="auth-loading">
+  <div class="al-logo">
+    <div class="al-mk">E</div>
+    <div class="al-tx">Entel <span>Precios</span></div>
+  </div>
+  <div class="al-spin"></div>
+  <div class="al-msg">Verificando acceso...</div>
+</div>
+
+<!-- Contenido protegido (oculto hasta validar sesión) -->
+<div id="app-content" style="display:none">
+
+<div class="hdr">
+  <div class="hdr-top">
+    <div class="logo"><div class="logo-mk">E</div><div class="logo-tx">Entel <span>Precios</span></div></div>
+    <div style="display:flex;align-items:center;gap:8px" id="hdr-right">
+      <div class="badge" id="badge">15/05/2026</div>
+      <div class="menu-wrap">
+        <button class="menu-btn" id="menu-btn" onclick="toggleMenu(event)" aria-label="Menú" aria-haspopup="true" aria-expanded="false"><span></span><span></span><span></span></button>
+        <div class="menu-dd" id="menu-dd" role="menu">
+          <div class="menu-user">
+            <img class="cfg-avatar" id="cfg-avatar" src="" alt="" style="display:none">
+            <div class="menu-uinfo"><div class="cfg-uname" id="cfg-uname">—</div><div class="cfg-umail" id="cfg-umail">—</div></div>
+          </div>
+          <button class="menu-item" role="menuitem" onclick="openConfig()">⚙️ Configuración</button>
+          <button class="menu-item danger" role="menuitem" onclick="cerrarSesionApp()">↩ Cerrar sesión</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('p')">📋 Precios</button>
+    <button class="tab" onclick="showTab('c')">🧮 Calculadora</button>
+    <button class="tab" onclick="showTab('f')">💳 Financiables</button>
+  </div>
+</div>
+
+<!-- TAB PRECIOS -->
+<div id="tab-p">
+  <div class="filters">
+    <div class="sw">
+      <span class="si-ico">🔍</span>
+      <input class="sinput" id="si" placeholder="Buscar equipo..." oninput="renderList()">
+    </div>
+    <div class="filter-row">
+      <div class="bw" id="bw"></div>
+      <button class="img-filter-btn" id="img-filter-btn" onclick="toggleImgFilter()" title="Mostrar solo equipos con imagen">📷 Con imagen</button>
+    </div>
+  </div>
+  <div class="imp show" id="imp">
+    <div class="imp-tx"><strong>¿Llegó Excel nuevo?</strong> Cárgalo para actualizar precios al instante.</div>
+    <button class="imp-btn" onclick="document.getElementById('fileInput').click()">📂 Cargar Excel</button>
+    <input type="file" id="fileInput" accept=".xlsx,.xlsm,.xls" onchange="loadExcel(event)">
+  </div>
+  <div class="content" id="lc"></div>
+</div>
+
+<!-- TAB CALCULADORA -->
+<div id="tab-c">
+  <div class="content">
+    <div class="tip"><span style="font-size:16px;flex-shrink:0">💡</span><span>Cuando cargues un Excel nuevo en Precios, la calculadora también se actualiza automáticamente.</span></div>
+
+    <div class="cc">
+      <div class="cct">1. Selecciona el equipo</div>
+      <div class="fw">
+        <div class="fl">Buscar equipo</div>
+        <div class="dw">
+          <input class="cs" id="csi" placeholder="Escribe el nombre del equipo..." oninput="filterDD()" onfocus="openDD()" autocomplete="off">
+          <div class="dd" id="dd"></div>
+        </div>
+      </div>
+      <div class="seb-wrapper" id="seb-wrapper">
+        <div class="seb" id="seb">
+          <div class="sel">✅ Equipo seleccionado</div>
+          <div class="seb-info">
+            <div class="sen" id="sen">—</div>
+            <div class="sep" id="sep">—</div>
+          </div>
+        </div>
+        <img id="seb-img" class="seb-img" src="" alt="" onclick="openImgModal()" title="Toca para ampliar · ver SKUs" style="display:none">
+      </div>
+      <div class="seb-sku-panel" id="seb-sku-wrap" style="display:none">
+        <div class="seb-sku-lbl">📋 SKUs disponibles</div>
+        <div class="seb-sku" id="seb-sku"></div>
+      </div>
+    </div>
+
+    <div class="cc">
+      <div class="cct">2. Ingresa el adelanto</div>
+      <div class="fl">Adelanto inicial (S/)</div>
+      <div class="ir">
+        <input class="ci" id="ai" type="number" placeholder="0.00" min="0" oninput="calc()">
+        <button class="cb2" onclick="calc()">CALCULAR</button>
+      </div>
+    </div>
+
+    <div class="rs" id="rs">
+      <div class="cc">
+        <div class="cct">3. Resultado del financiamiento</div>
+        <div class="rg">
+          <div class="ri"><div class="rl">Precio Contado (con dto.)</div><div class="rv bl" id="rc">—</div></div>
+          <div class="ri"><div class="rl">Precio base cuotas (CSI)</div><div class="rv" id="rcsi">—</div></div>
+          <div class="ri"><div class="rl">Adelanto / Cuota Inicial</div><div class="rv or" id="rci">—</div></div>
+          <div class="ri"><div class="rl">Capital a Financiar</div><div class="rv" id="rca">—</div></div>
+          <div class="ri"><div class="rl">Cuota 1</div><div class="rv" id="rc1">—</div></div>
+          <div class="ri"><div class="rl">Cuotas 2 – 12</div><div class="rv gr" id="rc2">—</div></div>
+          <div class="ri full"><div class="rl">Monto Total del equipo (12 cuotas)</div><div class="rv bl" id="rt">—</div></div>
+        </div>
+      </div>
+
+      <!-- SPEECH BOX -->
+      <div class="spb">
+        <div class="sph">
+          <div class="spl">🎙️ Speech para el cliente</div>
+          <div class="sp-actions">
+            <button class="edb" id="edb" onclick="toggleEdit()">✏️ Editar</button>
+            <button class="cob" id="cob" onclick="copySpeech()">📋 Copiar</button>
+          </div>
+        </div>
+        <!-- Modo lectura -->
+        <div class="spbd" id="spbd"></div>
+        <!-- Modo edición -->
+        <textarea class="sp-edit" id="sp-edit" placeholder="Edita el speech aquí..."></textarea>
+        <div class="sp-edit-actions" id="sp-edit-actions">
+          <button class="sp-cancel" onclick="cancelEdit()">Cancelar</button>
+          <button class="sp-save" onclick="saveEdit()">✅ Guardar</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- TAB FINANCIABLES -->
+<div id="tab-f">
+  <div class="content">
+    <div class="cc">
+      <div class="cct">💳 Equipos Financiables con S/ 0 inicial</div>
+      <div class="fl">Ingresa la línea crediticia del cliente (S/)</div>
+      <div class="ir">
+        <input class="ci" id="fi" type="number" placeholder="Ej: 2500" min="0" oninput="renderFinanciables()">
+        <button class="img-filter-btn" id="img-filter-btn-f" onclick="toggleImgFilterF()" title="Mostrar solo equipos con imagen">📷 Con imagen</button>
+      </div>
+    </div>
+    <div id="fin-list"></div>
+  </div>
+</div>
+
+<!-- TAB CONFIGURACIÓN -->
+<div id="tab-s" style="display:none">
+  <div class="content">
+    <div class="cfg-head"><button class="cfg-back" onclick="closeConfig()">← Volver</button><div class="cfg-title">⚙️ Configuración</div></div>
+    <div class="seg" role="tablist">
+      <button class="seg-b" id="seg-ap" role="tab" aria-selected="true" onclick="cfgSub('ap')">🎨 Apariencia</button>
+      <button class="seg-b" id="seg-sp" role="tab" aria-selected="false" onclick="cfgSub('sp')">🎙️ Speech</button>
+      <button class="seg-b" id="seg-eq" role="tab" aria-selected="false" onclick="cfgSub('eq')">📱 Equipos</button>
+    </div>
+
+    <div id="cfg-ap">
+      <div class="cc">
+        <div class="cct">🎨 Apariencia</div>
+        <div class="fl">Tema de la aplicación</div>
+        <div class="theme-opts" role="radiogroup" aria-label="Tema de la aplicación">
+          <button class="theme-opt" role="radio" aria-checked="true" data-theme-opt="light" onclick="setTheme('light')"><span class="theme-prev tp-light"><i></i><i></i><i></i></span><span>☀️ Claro</span></button>
+          <button class="theme-opt" role="radio" aria-checked="false" data-theme-opt="dark" onclick="setTheme('dark')"><span class="theme-prev tp-dark"><i></i><i></i><i></i></span><span>🌙 Oscuro</span></button>
+        </div>
+        <p class="cfg-note">Se aplica al instante y se guarda en este dispositivo.</p>
+      </div>
+    </div>
+
+    <div id="cfg-sp" style="display:none">
+      <div class="cc">
+        <div class="cct">🎙️ Texto del speech</div>
+        <p class="cfg-note" style="margin:0 0 10px">Cambia el texto y los emojis. Los montos con 🔒 se calculan solos según cada equipo.</p>
+        <div class="fl">Introducción con adelanto</div>
+        <textarea class="sp-edit sp-intro" id="spi-con" rows="2" style="display:block"></textarea>
+        <div class="fl" style="margin-top:10px">Introducción sin adelanto</div>
+        <textarea class="sp-edit sp-intro" id="spi-sin" rows="2" style="display:block"></textarea>
+        <p class="cfg-note">Usa <strong>{equipo}</strong> donde debe ir el nombre del equipo.</p>
+        <div class="fl" style="margin-top:10px">Líneas (emoji · texto · valor)</div>
+        <div class="sp-row"><input class="ci sp-emo" id="spe-inicial" maxlength="4" aria-label="Emoji 📌 Inicial" placeholder="😀"><input class="ci sp-lbl" id="spl-inicial" maxlength="60" aria-label="Texto 📌 Inicial"><span class="sp-lock" id="lock-inicial">🔒</span></div>
+        <div class="sp-row"><input class="ci sp-emo" id="spe-cuota1" maxlength="4" aria-label="Emoji 💳 Cuota 1" placeholder="😀"><input class="ci sp-lbl" id="spl-cuota1" maxlength="60" aria-label="Texto 💳 Cuota 1"><span class="sp-lock" id="lock-cuota1">🔒</span></div>
+        <div class="sp-row"><input class="ci sp-emo" id="spe-cuotas" maxlength="4" aria-label="Emoji 📅 Cuotas posteriores" placeholder="😀"><input class="ci sp-lbl" id="spl-cuotas" maxlength="60" aria-label="Texto 📅 Cuotas posteriores"><span class="sp-lock" id="lock-cuotas">🔒</span><input class="ci sp-suf" id="sps-cuotas" maxlength="12" aria-label="Sufijo cuotas" placeholder="c/u"></div>
+        <div class="sp-row"><input class="ci sp-emo" id="spe-contado" maxlength="4" aria-label="Emoji ✅ Precio al contado" placeholder="😀"><input class="ci sp-lbl" id="spl-contado" maxlength="60" aria-label="Texto ✅ Precio al contado"><span class="sp-lock" id="lock-contado">🔒</span></div>
+        <div class="sp-row"><input class="ci sp-emo" id="spe-regular" maxlength="4" aria-label="Emoji 🏷️ Precio regular" placeholder="😀"><input class="ci sp-lbl" id="spl-regular" maxlength="60" aria-label="Texto 🏷️ Precio regular"><span class="sp-lock" id="lock-regular">🔒</span></div>
+        <div class="sp-err" id="sp-err" role="alert"></div>
+        <div class="cfg-actions"><button class="sp-cancel" onclick="resetSpeech()">Restaurar original</button><button class="sp-save" id="sp-save" onclick="saveSpeech()">✅ Guardar speech</button></div>
+      </div>
+      <div class="cc">
+        <div class="cct">👁️ Vista previa</div>
+        <div class="fl">Con adelanto (ej. S/ 200)</div><div class="spbd sp-prev" id="sp-prev-con"></div>
+        <div class="fl" style="margin-top:10px">Sin adelanto</div><div class="spbd sp-prev" id="sp-prev-sin"></div>
+      </div>
+    </div>
+
+    <div id="cfg-eq" style="display:none">
+      <div class="cc">
+        <div class="cct">📱 Equipos por ventana</div>
+        <p class="cfg-note" style="margin:0 0 10px">Marca en qué ventanas quieres ver cada equipo. Los equipos nuevos aparecen visibles; los que ocultes siguen ocultos al cargar un Excel nuevo.</p>
+        <input class="sinput vis-q" id="vis-q" placeholder="Buscar equipo..." style="padding-left:12px">
+        <select class="vis-sel" id="vis-brand" aria-label="Filtrar por marca"></select>
+        <div class="vis-n" id="vis-n"></div>
+        <div class="vis-bulk">
+          <div class="vis-bulk-h"><span></span><span>Precios <b id="vc-p"></b></span><span>Calc. <b id="vc-c"></b></span><span>Financ. <b id="vc-f"></b></span></div>
+          <div class="vis-bulk-r"><span>Mostrar (filtro)</span><button onclick="visBulk('p',true)">Todo</button><button onclick="visBulk('c',true)">Todo</button><button onclick="visBulk('f',true)">Todo</button></div>
+          <div class="vis-bulk-r"><span>Ocultar (filtro)</span><button onclick="visBulk('p',false)">Todo</button><button onclick="visBulk('c',false)">Todo</button><button onclick="visBulk('f',false)">Todo</button></div>
+        </div>
+        <div class="vis-list" id="vis-list"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">¡Copiado!</div>
+<div class="bnav">
+  <button class="nb active" id="np" onclick="showTab('p')"><span class="ni">📋</span>Precios</button>
+  <button class="nb" id="nc" onclick="showTab('c')"><span class="ni">🧮</span>Calculadora</button>
+  <button class="nb" id="nf" onclick="showTab('f')"><span class="ni">💳</span>Financiables</button>
+</div>
+</div>
+
+<script type="module">
+  import { verificarSesion, cerrarSesion } from "../assets/js/firebase-config.js";
+
+  // Exponer cerrarSesion globalmente para el botón
+  window.cerrarSesionApp = cerrarSesion;
+
+  verificarSesion((user) => {
+    if(user.photoURL){
+      const ca = document.getElementById('cfg-avatar');
+      ca.src = user.photoURL; ca.style.display = 'block';
+    }
+    document.getElementById('cfg-uname').textContent = user.displayName || 'Usuario';
+    document.getElementById('cfg-umail').textContent = user.email || '';
+
+    // Ocultar pantalla de carga y mostrar app
+    const loading = document.getElementById('auth-loading');
+    const appContent = document.getElementById('app-content');
+    loading.classList.add('hide');
+    setTimeout(() => {
+      loading.style.display = 'none';
+      appContent.style.display = 'block';
+    }, 300);
+  });
+</script>
+
+<script src="../assets/js/catalogo.js"></script>
+<script src="../assets/js/app.js"></script>
+</body>
+</html>

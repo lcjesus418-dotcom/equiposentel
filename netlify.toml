@@ -1,0 +1,14 @@
+# Netlify redirect rules
+# Cualquier acceso directo a /app/* sin pasar por login
+# es manejado por Firebase en el cliente.
+# Esta regla asegura que las rutas SPA funcionen correctamente.
+
+[[redirects]]
+  from = "/app/*"
+  to = "/app/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
