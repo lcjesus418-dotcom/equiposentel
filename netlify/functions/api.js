@@ -77,9 +77,8 @@ function makeHandler({ getDb = defaultGetDb, verify = defaultVerify } = {}) {
       if (!email || user.email_verified === false || !list.includes(email)) throw new HttpError(403, 'Correo no autorizado');
       let body = {};
       if (event.body) { try { body = JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString() : event.body); } catch (e) { throw new HttpError(400, 'JSON inválido'); } }
+      if (m === 'GET' && path === '/whoami') return json(200, { ok: true, email });
       const db = await getDb();
-
-      if (m === 'GET' && path === '/whoami') return json(200, { ok: true });
 
       if (m === 'GET' && path === '/bootstrap') {
         const [settings, me, skus, equipos] = await Promise.all([

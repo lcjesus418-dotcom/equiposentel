@@ -56,6 +56,8 @@
   const errorEl = document.getElementById('login-error');
   const loadingEl = document.getElementById('login-loading');
 
+  try{ const m=sessionStorage.getItem('login-error'); if(m){ sessionStorage.removeItem('login-error'); errorEl.textContent=m; errorEl.style.display='block'; } }catch(e){}
+
   // Verificar si ya hay sesión
   onAuthStateChanged(auth, (user) => {
     if (user) {

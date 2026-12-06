@@ -24,9 +24,15 @@ async function verificarAcceso(user) {
   try {
     const token = await user.getIdToken();
     const r = await fetch("/api/whoami", { headers: { Authorization: "Bearer " + token } });
-    return r.ok;
+    if (r.ok) return { ok: true };
+    let msg = "";
+    try { msg = (await r.json()).error || ""; } catch (e) {}
+    if (r.status === 403) msg = "Tu correo (" + user.email + ") no está en la lista de acceso. Contacta al administrador.";
+    else if (r.status === 404) msg = "No se encontró la API en el servidor (revisa que el deploy en Netlify haya terminado bien).";
+    else msg = (msg || "Error " + r.status) + " (código " + r.status + ")";
+    return { ok: false, msg };
   } catch (e) {
-    return false;
+    return { ok: false, msg: "No se pudo conectar con el servidor." };
   }
 }
 
@@ -34,14 +40,16 @@ async function loginConGoogle() {
   try {
     const result = await signInWithPopup(auth, provider);
     const user = result.user;
-    if (!(await verificarAcceso(user))) {
+    const acc = await verificarAcceso(user);
+    if (!acc.ok) {
       await signOut(auth);
-      return { ok: false, error: "Tu correo no tiene acceso autorizado. Contacta al administrador." };
+      return { ok: false, error: acc.msg };
     }
     return { ok: true, user };
   } catch (e) {
     if (e.code === "auth/popup-closed-by-user") return { ok: false, error: null };
-    return { ok: false, error: "Error al iniciar sesión. Intenta nuevamente." };
+    if (e.code === "auth/unauthorized-domain") return { ok: false, error: "Este dominio no está autorizado en Firebase (Authentication → Configuración → Dominios autorizados)." };
+    return { ok: false, error: "Error al iniciar sesión (" + (e.code || e.message) + ")." };
   }
 }
 
@@ -52,10 +60,14 @@ async function cerrarSesion() {
 
 function verificarSesion(callback) {
   onAuthStateChanged(auth, async (user) => {
-    if (user && (await verificarAcceso(user))) {
+    const acc = user ? await verificarAcceso(user) : { ok: false };
+    if (user && acc.ok) {
       callback(user);
     } else {
-      if (user) { try { await signOut(auth); } catch (e) {} }
+      if (user) {
+        try { sessionStorage.setItem("login-error", acc.msg || "Sin acceso"); } catch (e) {}
+        try { await signOut(auth); } catch (e) {}
+      }
       window.location.href = "/index.html";
     }
   });
