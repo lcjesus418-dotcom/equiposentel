@@ -278,3 +278,10 @@ body{font-family:'Inter',sans-serif;background:var(--g50);color:var(--g900);font
 .vis-cell{display:flex;justify-content:center;padding:6px 0}
 .vis-cell input{width:20px;height:20px;accent-color:var(--bl)}
 .toast{white-space:normal;text-align:center;max-width:calc(100vw - 32px)}
+
+.sync-st{margin-left:auto;font-size:11px;font-weight:600;color:var(--g500);background:var(--g100);border:1px solid var(--g200);border-radius:20px;padding:4px 9px;white-space:nowrap}
+.sync-st[data-st="ok"]{color:#047857;border-color:var(--bd-gr)}
+.sync-st[data-st="err"]{color:#dc2626}
+.sku-edit-btn{float:right;border:1px solid var(--g200);background:var(--w);color:var(--g900);border-radius:6px;padding:2px 8px;font:600 11px 'Inter',sans-serif;cursor:pointer}
+.seb-sku.empty{color:var(--g400);font-style:italic}
+.sku-ta{width:100%;font-family:ui-monospace,monospace;font-size:12px}

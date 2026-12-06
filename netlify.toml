@@ -1,14 +1,22 @@
-# Netlify redirect rules
-# Cualquier acceso directo a /app/* sin pasar por login
-# es manejado por Firebase en el cliente.
-# Esta regla asegura que las rutas SPA funcionen correctamente.
+[build]
+  publish = "."
+  functions = "netlify/functions"
 
+[functions]
+  node_bundler = "esbuild"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# La API (MongoDB) vive en una Netlify Function
 [[redirects]]
-  from = "/app/*"
-  to = "/app/:splat"
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
   status = 200
 
+# El acceso real a /app/* lo controla Firebase en el navegador
+# y la API verifica el token de Google en el servidor.
 [[redirects]]
   from = "/*"
   to = "/index.html"
-  status = 200
+  status = 404

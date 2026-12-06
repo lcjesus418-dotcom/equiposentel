@@ -109,8 +109,15 @@
         <img id="seb-img" class="seb-img" src="" alt="" onclick="openImgModal()" title="Toca para ampliar · ver SKUs" style="display:none">
       </div>
       <div class="seb-sku-panel" id="seb-sku-wrap" style="display:none">
-        <div class="seb-sku-lbl">📋 SKUs disponibles</div>
-        <div class="seb-sku" id="seb-sku"></div>
+        <div id="sku-view">
+          <div class="seb-sku-lbl">📋 SKUs disponibles <button class="sku-edit-btn" onclick="skuEdit()">✏️ Editar</button></div>
+          <div class="seb-sku" id="seb-sku"></div>
+        </div>
+        <div id="sku-form" style="display:none">
+          <div class="seb-sku-lbl">✏️ SKUs de este equipo</div>
+          <textarea class="sp-edit sku-ta" id="sku-ta" rows="5" style="display:block" placeholder="Un SKU por línea. Ej:&#10;APLIPH16BLACK128GB - negro"></textarea>
+          <div class="cfg-actions"><button class="sp-cancel" onclick="skuReset()">Volver al original</button><button class="sp-cancel" onclick="skuCancel()">Cancelar</button><button class="sp-save" onclick="skuSave()">✅ Guardar</button></div>
+        </div>
       </div>
     </div>
 
@@ -178,7 +185,7 @@
 <!-- TAB CONFIGURACIÓN -->
 <div id="tab-s" style="display:none">
   <div class="content">
-    <div class="cfg-head"><button class="cfg-back" onclick="closeConfig()">← Volver</button><div class="cfg-title">⚙️ Configuración</div></div>
+    <div class="cfg-head"><button class="cfg-back" onclick="closeConfig()">← Volver</button><div class="cfg-title">⚙️ Configuración</div><div class="sync-st" id="sync-st" data-st="local">💾 Solo en este dispositivo</div></div>
     <div class="seg" role="tablist">
       <button class="seg-b" id="seg-ap" role="tab" aria-selected="true" onclick="cfgSub('ap')">🎨 Apariencia</button>
       <button class="seg-b" id="seg-sp" role="tab" aria-selected="false" onclick="cfgSub('sp')">🎙️ Speech</button>
@@ -261,6 +268,8 @@
     }
     document.getElementById('cfg-uname').textContent = user.displayName || 'Usuario';
     document.getElementById('cfg-umail').textContent = user.email || '';
+
+    if(window.initCloud) window.initCloud(user);
 
     // Ocultar pantalla de carga y mostrar app
     const loading = document.getElementById('auth-loading');

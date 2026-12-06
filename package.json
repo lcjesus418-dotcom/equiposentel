@@ -1,0 +1,10 @@
+{
+  "name": "entel-precios",
+  "version": "2.1.0",
+  "private": true,
+  "description": "Entel Precios - API en Netlify Functions + MongoDB Atlas",
+  "dependencies": {
+    "jose": "^5.9.6",
+    "mongodb": "^6.10.0"
+  }
+}

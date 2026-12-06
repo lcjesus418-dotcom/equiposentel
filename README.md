@@ -1,28 +1,22 @@
-# Entel · Lista de Precios v2
+# Entel Precios
 
-## Estructura
-```
-index.html                 ← Login con Google
-netlify.toml
-app/precios.html           ← App (protegida): Precios · Calculadora · Financiables · Config
-assets/
-  css/  login.css  estilos.css
-  js/   firebase-config.js  app.js  catalogo.js
-  img/                     ← Fotos (nombre = nombre exacto del equipo, ej: "Apple Iphone 13 128GB.png")
-```
+Web privada (login con Google) con MongoDB Atlas para guardar ajustes, SKU y equipos.
 
-## Configuración (pestaña ⚙️ Config)
-- **Apariencia:** cambiar entre tema Claro y Oscuro. Se aplica al instante y se
-  recuerda en el dispositivo (también se aplica a la pantalla de login).
-- **Cuenta:** muestra el usuario con sesión iniciada y el botón Cerrar sesión.
+## Variables en Netlify (Site configuration → Environment variables)
+| Variable | Valor |
+|---|---|
+| `MONGODB_URI` | cadena de conexión de Atlas (mongodb+srv://...) |
+| `ALLOWED_EMAILS` | correos autorizados separados por coma: `lcjesus418@gmail.com,otro@gmail.com` |
+| `FIREBASE_PROJECT_ID` | `precios-equipos` (opcional, es el valor por defecto) |
+| `MONGODB_DB` | `entel` (opcional) |
 
-## Correos autorizados
-Editar `assets/js/firebase-config.js` → lista `CORREOS_AUTORIZADOS`.
+Después de crearlas: Deploys → Trigger deploy → Deploy site.
 
-## Subir a Netlify (manual, sin créditos)
-Netlify → tu sitio → Deploys → arrastrar la carpeta `entel-precios-v2`.
-Firebase → Authentication → Configuración → Dominios autorizados debe incluir
-`entel-precios.netlify.app`.
+## Qué se guarda en MongoDB
+- `settings`: speech y equipos ocultos por ventana (compartido por todos).
+- `users`: tema claro/oscuro de cada correo.
+- `skus`: SKU editados desde la web.
+- `equipos`: equipos y precios del último Excel. Solo actualiza o agrega, nunca borra.
 
-## Actualizar precios
-Botón "Cargar Excel" en la pestaña Precios.
+## Prueba local de la API (sin Mongo)
+`npm install && node netlify/functions/api.test.js`

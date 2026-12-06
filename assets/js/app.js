@@ -44,7 +44,7 @@ function gb(g){
 }
 
 function init(){
-  const w=document.getElementById('bw');
+  const w=document.getElementById('bw'); w.innerHTML='';
   BO.filter(b=>b==='Todos'||EQ.some(e=>e.marca===b)).forEach(b=>{
     const c=document.createElement('div');
     c.className='bc'+(b==='Todos'?' active':'');
@@ -135,12 +135,7 @@ function setEQ(e){
   imgEl.onload = function(){ this.style.display='block'; };
   imgEl.src = `../assets/img/${nombre}.png`;
   // SKUs debajo
-  if(padImg && padImg.sku){
-    skuEl.textContent = padImg.sku;
-    skuWrap.style.display = 'block';
-  } else {
-    skuWrap.style.display = 'none';
-  }
+  skuCancel(); renderSku();
   document.getElementById('seb').classList.add('show');
   document.getElementById('seb-wrapper').style.display = 'flex';
 }
@@ -163,7 +158,7 @@ function openImgModal(){
   const info = el('div','imgm-info');
   info.appendChild(el('div','imgm-name', document.getElementById('sen').textContent));
   info.appendChild(el('div','imgm-lbl','📋 SKUs disponibles'));
-  info.appendChild(el('div','imgm-sku', (skuEl && skuEl.textContent) || 'Sin SKU registrado'));
+  info.appendChild(el('div','imgm-sku', (skuEl && !skuEl.classList.contains('empty') && skuEl.textContent) || 'Sin SKU registrado'));
 
   const btn = el('button','imgm-close','✕'); btn.setAttribute('aria-label','Cerrar'); btn.onclick = close;
 
@@ -337,13 +332,21 @@ function loadExcel(ev){
       });
 
       if(!nuevos.length){ fail('Encontré las hojas pero no pude leer equipos (revisa que la columna MODELO y los precios estén en números).'); return; }
-      EQ=nuevos;
-      renderList(); updateVisCounts();
-      if(document.getElementById('fi').value) renderFinanciables();
-      if(SEQ){ const n=EQ.find(x=>x.modelo===SEQ.modelo); if(n){ SEQ=n; calc(); } }
+      const prevKeys=new Set(EQ.map(x=>normNombre(x.modelo)));
       const hoy=new Date();
       document.getElementById('badge').textContent=`${String(hoy.getDate()).padStart(2,'0')}/${String(hoy.getMonth()+1).padStart(2,'0')}/${hoy.getFullYear()}`;
-      toast(`✅ Se leyeron ${nuevos.length} equipos`+(regCol<0?' (sin columna Regular: uso precio CSI)':''));
+      const nota=regCol<0?' (sin columna Regular: uso precio CSI)':'';
+      if(CLOUD.on){
+        toast('⏳ Guardando '+nuevos.length+' equipos en la nube...');
+        api('POST','/equipos',{items:nuevos}).then(res=>{
+          EQ=res.equipos; refreshAll();
+          toast(`✅ Se leyeron ${nuevos.length} equipos · ${res.nuevos.length} nuevos (visibles)`+nota); setSync('ok');
+        }).catch(er=>{ EQ=nuevos; refreshAll(); toast('⚠️ Leídos '+nuevos.length+' pero no se guardaron en la nube: '+er.message); });
+      } else {
+        const nn=nuevos.filter(x=>!prevKeys.has(normNombre(x.modelo))).length;
+        EQ=nuevos; refreshAll();
+        toast(`✅ Se leyeron ${nuevos.length} equipos · ${nn} nuevos (visibles) · solo en este dispositivo`+nota);
+      }
       input.value='';
     }catch(err){ fail('Error al leer el archivo: '+err.message); }
   };
@@ -373,26 +376,34 @@ const VIS_KEYS=['p','c','f'];
 const VIS_NAME={p:'Precios',c:'Calculadora',f:'Financiables'};
 let SPEECH=JSON.parse(JSON.stringify(SPEECH_DEFAULT));
 const HID={p:new Set(),c:new Set(),f:new Set()};
+const SKU_KEY='entel-sku-v1'; let SKUS={};
 let VIS_DIRTY=false, SPEECH_DIRTY=false, CUR_TAB='p', PREV_TAB='p', CFG_SUB='ap', VQ='', VB='Todas';
 
+function applySpeech(sp){
+  if(!sp) return;
+  ['introCon','introSin'].forEach(k=>{ if(typeof sp[k]==='string' && sp[k].includes('{equipo}')) SPEECH[k]=sp[k]; });
+  SP_ROWS.forEach(k=>{
+    const x=sp[k]; if(!x||typeof x!=='object') return;
+    if(typeof x.e==='string') SPEECH[k].e=x.e;
+    if(typeof x.l==='string' && x.l.trim()) SPEECH[k].l=x.l;
+    if(k==='cuotas' && typeof x.s==='string') SPEECH[k].s=x.s;
+  });
+}
+function applyHidden(h){
+  if(!h) return;
+  VIS_KEYS.forEach(k=>{ HID[k]=new Set(Array.isArray(h[k])?h[k]:[]); });
+}
 function loadCfg(){
   try{
     const o=JSON.parse(localStorage.getItem(CFG_KEY)||'null'); if(!o) return;
-    if(o.speech){
-      ['introCon','introSin'].forEach(k=>{ if(typeof o.speech[k]==='string' && o.speech[k].includes('{equipo}')) SPEECH[k]=o.speech[k]; });
-      SP_ROWS.forEach(k=>{
-        const s=o.speech[k]; if(!s||typeof s!=='object') return;
-        if(typeof s.e==='string') SPEECH[k].e=s.e;
-        if(typeof s.l==='string' && s.l.trim()) SPEECH[k].l=s.l;
-        if(k==='cuotas' && typeof s.s==='string') SPEECH[k].s=s.s;
-      });
-    }
-    if(o.hidden) VIS_KEYS.forEach(k=>{ if(Array.isArray(o.hidden[k])) o.hidden[k].forEach(n=>HID[k].add(n)); });
+    applySpeech(o.speech); applyHidden(o.hidden);
   }catch(e){}
+  try{ SKUS=JSON.parse(localStorage.getItem(SKU_KEY)||'{}')||{}; }catch(e){ SKUS={}; }
 }
 function saveCfg(){
   try{ localStorage.setItem(CFG_KEY, JSON.stringify({speech:SPEECH, hidden:{p:[...HID.p],c:[...HID.c],f:[...HID.f]}})); }
   catch(e){ toast('⚠️ No se pudo guardar en este navegador'); }
+  cloudSettings();
 }
 loadCfg();
 const vis=(e,k)=>!HID[k].has(normNombre(e.modelo));
@@ -520,6 +531,102 @@ let _vqT; g('vis-q').addEventListener('input',e=>{ clearTimeout(_vqT); _vqT=setT
 g('vis-brand').addEventListener('change',e=>{ VB=e.target.value; renderVis(); });
 ['spi-con','spi-sin','sps-cuotas',...SP_ROWS.flatMap(k=>['spe-'+k,'spl-'+k])].forEach(id=>g(id).addEventListener('input',previewSpeech));
 
+/* ===== NUBE (MongoDB vía Netlify Functions). Si no hay conexión, todo sigue funcionando en este dispositivo ===== */
+const CLOUD={on:false};
+async function api(method,path,body){
+  const u=window.__user; if(!u) throw new Error('Sin sesión');
+  const tk=await u.getIdToken();
+  const r=await fetch('/api'+path,{method,headers:{'Authorization':'Bearer '+tk,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  let d=null; try{ d=await r.json(); }catch(e){}
+  if(!r.ok) throw new Error((d&&d.error)||('Error '+r.status));
+  return d;
+}
+function setSync(st,msg){
+  const el=g('sync-st'); if(!el) return;
+  el.dataset.st=st;
+  el.textContent=st==='ok'?'☁️ Guardado en la nube':st==='err'?'⚠️ '+(msg||'Error al guardar en la nube'):'💾 Solo en este dispositivo';
+}
+let _cs, _ct;
+function cloudSettings(){
+  if(!CLOUD.on) return;
+  clearTimeout(_cs);
+  _cs=setTimeout(async()=>{
+    try{ await api('PUT','/settings',{speech:SPEECH,hidden:{p:[...HID.p],c:[...HID.c],f:[...HID.f]}}); setSync('ok'); }
+    catch(e){ setSync('err',e.message); toast('⚠️ No se guardó en la nube: '+e.message); }
+  },500);
+}
+function cloudTheme(t){
+  if(!CLOUD.on) return;
+  clearTimeout(_ct);
+  _ct=setTimeout(()=>{ api('PUT','/me',{theme:t}).then(()=>setSync('ok')).catch(e=>setSync('err',e.message)); },400);
+}
+function refreshAll(){
+  init(); updateVisCounts();
+  if(document.getElementById('fi').value) renderFinanciables();
+  if(SEQ){ const n=EQ.find(x=>normNombre(x.modelo)===normNombre(SEQ.modelo)); if(n){ setEQ(n); calc(); } }
+  if(CUR_TAB==='s') cfgSub(CFG_SUB);
+}
+window.initCloud=async function(user){
+  window.__user=user;
+  try{
+    const d=await api('GET','/bootstrap');
+    CLOUD.on=true;
+    const hasCfg=!!(d.settings.speech||d.settings.hidden);
+    if(d.settings.speech) applySpeech(d.settings.speech);
+    if(d.settings.hidden) applyHidden(d.settings.hidden);
+    if(d.theme) setTheme(d.theme,true);
+    SKUS=d.skus||{};
+    if(d.equipos && d.equipos.length) EQ=d.equipos;
+    try{ localStorage.setItem(SKU_KEY,JSON.stringify(SKUS)); localStorage.setItem(CFG_KEY, JSON.stringify({speech:SPEECH, hidden:{p:[...HID.p],c:[...HID.c],f:[...HID.f]}})); }catch(e){}
+    // Primera vez con la nube vacía: sube lo que ya había en este dispositivo
+    if(!hasCfg) cloudSettings();
+    if(!d.theme) cloudTheme(getTheme());
+    setSync('ok'); refreshAll();
+  }catch(e){
+    CLOUD.on=false; setSync('local');
+    console.warn('Nube no disponible:',e.message);
+  }
+};
+
+/* ===== SKU editable ===== */
+function skuText(e){
+  const k=normNombre(e.modelo);
+  if(SKUS[k] && typeof SKUS[k].texto==='string') return SKUS[k].texto;
+  const p=(typeof CAT_PRODUCTS!=='undefined')?CAT_PRODUCTS.find(x=>normNombre(x.nombre)===k):null;
+  return (p&&p.sku)||'';
+}
+function renderSku(){
+  if(!SEQ) return;
+  const t=skuText(SEQ).trim();
+  g('seb-sku').textContent=t||'Sin SKU registrado. Usa ✏️ Editar para agregarlo.';
+  g('seb-sku').classList.toggle('empty',!t);
+  g('seb-sku-wrap').style.display='block';
+}
+function skuEdit(){
+  if(!SEQ) return;
+  g('sku-ta').value=skuText(SEQ);
+  g('sku-view').style.display='none'; g('sku-form').style.display='block'; g('sku-ta').focus();
+}
+function skuCancel(){ g('sku-form').style.display='none'; g('sku-view').style.display='block'; }
+async function skuSave(){
+  if(!SEQ) return;
+  const k=normNombre(SEQ.modelo), texto=g('sku-ta').value.trim();
+  SKUS[k]={modelo:SEQ.modelo,texto};
+  try{ localStorage.setItem(SKU_KEY,JSON.stringify(SKUS)); }catch(e){}
+  skuCancel(); renderSku();
+  if(CLOUD.on){
+    try{ await api('PUT','/sku',{modelo:SEQ.modelo,texto}); toast('✅ SKU guardado en la nube'); }
+    catch(e){ toast('⚠️ No se guardó en la nube: '+e.message); }
+  } else toast('💾 SKU guardado solo en este dispositivo');
+}
+async function skuReset(){
+  if(!SEQ||!confirm('¿Volver al SKU original del catálogo para este equipo?')) return;
+  delete SKUS[normNombre(SEQ.modelo)];
+  try{ localStorage.setItem(SKU_KEY,JSON.stringify(SKUS)); }catch(e){}
+  skuCancel(); renderSku();
+  if(CLOUD.on){ try{ await api('PUT','/sku',{modelo:SEQ.modelo,reset:true}); toast('SKU restaurado'); }catch(e){ toast('⚠️ '+e.message); } }
+}
+
 init();
 
 function renderFinanciables(){
@@ -579,13 +686,14 @@ function goCalcFromFin(modelo){
 /* ===== TEMA CLARO / OSCURO ===== */
 const THEME_KEY = 'entel-theme';
 function getTheme(){ try{ return localStorage.getItem(THEME_KEY)==='dark' ? 'dark' : 'light'; }catch(e){ return 'light'; } }
-function setTheme(t){
+function setTheme(t, silent){
   t = t==='dark' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-theme', t);
   try{ localStorage.setItem(THEME_KEY, t); }catch(e){}
   const m = document.getElementById('meta-theme');
   if(m) m.setAttribute('content', t==='dark' ? '#172033' : '#ffffff');
   document.querySelectorAll('.theme-opt').forEach(b => b.setAttribute('aria-checked', String(b.dataset.themeOpt===t)));
+  if(!silent) cloudTheme(t);
 }
-setTheme(getTheme());
-window.addEventListener('storage', e => { if(e.key===THEME_KEY) setTheme(e.newValue); });
+setTheme(getTheme(), true);
+window.addEventListener('storage', e => { if(e.key===THEME_KEY) setTheme(e.newValue, true); });
