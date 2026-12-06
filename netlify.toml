@@ -7,6 +7,8 @@
 
 [build.environment]
   NODE_VERSION = "20"
+  # Los correos autorizados no son un secreto (también están en firebase-config.js)
+  SECRETS_SCAN_OMIT_KEYS = "ALLOWED_EMAILS,FIREBASE_PROJECT_ID,MONGODB_DB"
 
 # La API (MongoDB) vive en una Netlify Function
 [[redirects]]

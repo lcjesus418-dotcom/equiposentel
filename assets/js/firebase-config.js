@@ -17,23 +17,24 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 
-/* ===== LISTA DE CORREOS AUTORIZADOS =====
-   Agrega aquí los correos que pueden acceder a la app.
-   Solo estos usuarios podrán ingresar.
-*/
-const CORREOS_AUTORIZADOS = [
-  "lcjesus418@gmail.com"
-];
-
-function estaAutorizado(email) {
-  return CORREOS_AUTORIZADOS.includes(email.toLowerCase().trim());
+/* ===== ACCESO =====
+   La lista de correos autorizados vive en el servidor (variable ALLOWED_EMAILS de Netlify),
+   no en este archivo. El servidor revisa tu sesión de Google y responde si tienes acceso. */
+async function verificarAcceso(user) {
+  try {
+    const token = await user.getIdToken();
+    const r = await fetch("/api/whoami", { headers: { Authorization: "Bearer " + token } });
+    return r.ok;
+  } catch (e) {
+    return false;
+  }
 }
 
 async function loginConGoogle() {
   try {
     const result = await signInWithPopup(auth, provider);
     const user = result.user;
-    if (!estaAutorizado(user.email)) {
+    if (!(await verificarAcceso(user))) {
       await signOut(auth);
       return { ok: false, error: "Tu correo no tiene acceso autorizado. Contacta al administrador." };
     }
@@ -50,13 +51,14 @@ async function cerrarSesion() {
 }
 
 function verificarSesion(callback) {
-  onAuthStateChanged(auth, (user) => {
-    if (user && estaAutorizado(user.email)) {
+  onAuthStateChanged(auth, async (user) => {
+    if (user && (await verificarAcceso(user))) {
       callback(user);
     } else {
+      if (user) { try { await signOut(auth); } catch (e) {} }
       window.location.href = "/index.html";
     }
   });
 }
 
-export { auth, loginConGoogle, cerrarSesion, verificarSesion, estaAutorizado };
+export { auth, loginConGoogle, cerrarSesion, verificarSesion, verificarAcceso };

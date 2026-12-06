@@ -6,7 +6,7 @@ Web privada (login con Google) con MongoDB Atlas para guardar ajustes, SKU y equ
 | Variable | Valor |
 |---|---|
 | `MONGODB_URI` | cadena de conexión de Atlas (mongodb+srv://...) |
-| `ALLOWED_EMAILS` | correos autorizados separados por coma: `lcjesus418@gmail.com,otro@gmail.com` |
+| `ALLOWED_EMAILS` | correos autorizados separados por coma: `correo1@gmail.com,correo2@gmail.com` |
 | `FIREBASE_PROJECT_ID` | `precios-equipos` (opcional, es el valor por defecto) |
 | `MONGODB_DB` | `entel` (opcional) |
 
@@ -19,4 +19,4 @@ Después de crearlas: Deploys → Trigger deploy → Deploy site.
 - `equipos`: equipos y precios del último Excel. Solo actualiza o agrega, nunca borra.
 
 ## Prueba local de la API (sin Mongo)
-`npm install && node netlify/functions/api.test.js`
+`npm install && node tests/api.test.js`
