@@ -1,6 +1,7 @@
 // Prueba local sin MongoDB real: node netlify/functions/api.test.js
 const assert = require('assert');
 process.env.ALLOWED_EMAILS = 'ok@x.com';
+process.env.CLOUDINARY_CLOUD_NAME = 'demo'; process.env.CLOUDINARY_API_KEY = 'k123'; process.env.CLOUDINARY_API_SECRET = 'sec';
 const { makeHandler } = require('../netlify/functions/api');
 function fakeDb() {
   const cols = {};
@@ -39,6 +40,14 @@ const call = (method, path, body, tok = 'good') => h({ httpMethod: method, path:
   assert.equal(r.b.equipos.find(e => e.modelo === 'Equipo A').contado, 90);
   assert.equal((await call('PUT', '/sku', { modelo: 'Apple Iphone 16', reset: true })).s, 200);
   assert.equal(Object.keys((await call('GET', '/bootstrap')).b.skus).length, 0);
+  r = await call('POST', '/foto/sign', { modelo: 'Apple Iphone 16 128GB 5G' });
+  assert.equal(r.s, 200); assert.equal(r.b.public_id, 'apple-iphone-16-128gb-5g'); assert.equal(r.b.cloudName, 'demo'); assert.ok(!JSON.stringify(r.b).includes('sec"'));
+  const crypto = require('crypto');
+  const esperado = crypto.createHash('sha1').update('folder=entel-equipos&invalidate=true&overwrite=true&public_id=' + r.b.public_id + '&timestamp=' + r.b.timestamp + 'sec').digest('hex');
+  assert.equal(r.b.signature, esperado);
+  assert.equal((await call('PUT', '/foto', { modelo: 'X', url: 'https://evil.com/a.jpg', public_id: 'entel-equipos/x' })).s, 400);
+  assert.equal((await call('PUT', '/foto', { modelo: 'Equipo A', url: 'https://res.cloudinary.com/demo/image/upload/v1/entel-equipos/equipo-a.jpg', public_id: 'entel-equipos/equipo-a' })).s, 200);
+  assert.equal((await call('GET', '/bootstrap')).b.fotos['equipo a'].url.includes('equipo-a'), true);
   assert.equal((await call('GET', '/nada')).s, 404);
   console.log('API OK');
 })().catch(e => { console.error('FALLÓ', e); process.exit(1); });

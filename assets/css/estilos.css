@@ -285,3 +285,5 @@ body{font-family:'Inter',sans-serif;background:var(--g50);color:var(--g900);font
 .sku-edit-btn{float:right;border:1px solid var(--g200);background:var(--w);color:var(--g900);border-radius:6px;padding:2px 8px;font:600 11px 'Inter',sans-serif;cursor:pointer}
 .seb-sku.empty{color:var(--g400);font-style:italic}
 .sku-ta{width:100%;font-family:ui-monospace,monospace;font-size:12px}
+
+.foto-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.foto-btn{float:none}

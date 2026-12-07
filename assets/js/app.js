@@ -22,7 +22,15 @@ function toggleImgFilterF(){
   renderFinanciables();
 }
 
+let FOTOS={};
+function fotoUrl(modelo,w){
+  const f=FOTOS[normNombre(modelo)]; if(!f||!f.url) return null;
+  return f.url.replace('/image/upload/','/image/upload/f_auto,q_auto'+(w?',w_'+w:'')+'/');
+}
+function thumbFor(modelo){ return fotoUrl(modelo,160) || `../assets/img/${modelo}.png`; }
+
 function hasImg(modelo){
+  if(Object.keys(FOTOS).length) return !!FOTOS[normNombre(modelo)];
   // Check by attempting to match with CAT_PRODUCTS OR by trying img path
   // We use a precomputed set if available, else rely on CAT_PRODUCTS names
   if(typeof _IMG_CACHE !== 'undefined') return _IMG_CACHE.has(normNombre(modelo));
@@ -71,7 +79,7 @@ function renderList(){
     h+=`<div class="sh"><div class="st">${br}</div><div class="cnt">${G[br].length}</div></div>`;
     G[br].forEach(e=>{
       const padImg = (typeof CAT_PRODUCTS !== 'undefined') ? CAT_PRODUCTS.find(p=>normNombre(p.nombre)===normNombre(e.modelo)) : null;
-      const thumb = padImg ? `<img class="ec-thumb" src="${padImg.imagen}" alt="" loading="lazy" onerror="this.style.display='none'">` : '';
+      const thumb = `<img class="ec-thumb" src="${esc(thumbFor(e.modelo))}" alt="" loading="lazy" onerror="this.style.display='none'">`;
       h+=`<div class="ec" onclick="goCalc('${e.modelo.replace(/'/g,"\\'")}')">${thumb}
         <div class="el">${gb(e.gama)}<div class="em">${e.modelo}</div>
         <div class="eq">Cuotas desde <span>${fmt(e.cuota2_12)}/mes</span> · Total financiado ${fmt(e.total)}</div></div>
@@ -133,7 +141,10 @@ function setEQ(e){
     else { this.style.display='none'; }
   };
   imgEl.onload = function(){ this.style.display='block'; };
-  imgEl.src = `../assets/img/${nombre}.png`;
+  const cf = fotoUrl(nombre,800);
+  if(cf){ imgEl.onerror=function(){ this.style.display='none'; }; imgEl.src = cf; }
+  else imgEl.src = `../assets/img/${nombre}.png`;
+  g('foto-del').style.display = cf ? 'inline-block' : 'none';
   // SKUs debajo
   skuCancel(); renderSku();
   document.getElementById('seb').classList.add('show');
@@ -575,7 +586,7 @@ window.initCloud=async function(user){
     if(d.settings.speech) applySpeech(d.settings.speech);
     if(d.settings.hidden) applyHidden(d.settings.hidden);
     if(d.theme) setTheme(d.theme,true);
-    SKUS=d.skus||{};
+    SKUS=d.skus||{}; FOTOS=d.fotos||{};
     if(d.equipos && d.equipos.length) EQ=d.equipos;
     try{ localStorage.setItem(SKU_KEY,JSON.stringify(SKUS)); localStorage.setItem(CFG_KEY, JSON.stringify({speech:SPEECH, hidden:{p:[...HID.p],c:[...HID.c],f:[...HID.f]}})); }catch(e){}
     // Primera vez con la nube vacía: sube lo que ya había en este dispositivo
@@ -587,6 +598,34 @@ window.initCloud=async function(user){
     console.warn('Nube no disponible:',e.message);
   }
 };
+
+/* ===== FOTOS (Cloudinary) ===== */
+async function fotoSubir(ev){
+  const file=ev.target.files[0]; ev.target.value='';
+  if(!file||!SEQ) return;
+  if(!CLOUD.on){ toast('⚠️ Necesitas la conexión a la nube para subir fotos'); return; }
+  if(!/^image\//.test(file.type)){ toast('⚠️ Elige una imagen (JPG, PNG o WEBP)'); return; }
+  if(file.size>8*1024*1024){ toast('⚠️ La foto pesa más de 8 MB'); return; }
+  const modelo=SEQ.modelo;
+  try{
+    toast('⏳ Subiendo foto...');
+    const sg=await api('POST','/foto/sign',{modelo});
+    const fd=new FormData();
+    fd.append('file',file); fd.append('api_key',sg.apiKey); fd.append('timestamp',sg.timestamp); fd.append('signature',sg.signature);
+    fd.append('folder',sg.folder); fd.append('public_id',sg.public_id); fd.append('overwrite',sg.overwrite); fd.append('invalidate',sg.invalidate);
+    const r=await fetch('https://api.cloudinary.com/v1_1/'+sg.cloudName+'/image/upload',{method:'POST',body:fd});
+    const d=await r.json();
+    if(!r.ok) throw new Error((d.error&&d.error.message)||'Cloudinary rechazó la foto');
+    await api('PUT','/foto',{modelo,url:d.secure_url,public_id:d.public_id});
+    FOTOS[normNombre(modelo)]={url:d.secure_url};
+    toast('✅ Foto guardada'); renderList(); if(SEQ&&SEQ.modelo===modelo) setEQ(SEQ);
+  }catch(e){ toast('⚠️ No se subió la foto: '+e.message); }
+}
+async function fotoQuitar(){
+  if(!SEQ||!CLOUD.on||!confirm('¿Quitar la foto de este equipo?')) return;
+  try{ await api('PUT','/foto',{modelo:SEQ.modelo,reset:true}); delete FOTOS[normNombre(SEQ.modelo)]; toast('Foto quitada'); renderList(); setEQ(SEQ); }
+  catch(e){ toast('⚠️ '+e.message); }
+}
 
 /* ===== SKU editable ===== */
 function skuText(e){
@@ -657,7 +696,7 @@ function renderFinanciables(){
   };
   list.innerHTML = `<div class="fin-count">✅ ${aptos.length} equipo${aptos.length>1?'s':''} financiable${aptos.length>1?'s':''} con S/ 0 inicial a 12 meses</div>` +
   aptos.map(e => {
-    const thumbSrc = `../assets/img/${e.modelo}.png`;
+    const thumbSrc = thumbFor(e.modelo);
     return `<div class="fin-card" onclick="goCalcFromFin('${e.modelo.replace(/'/g,"\'")}')">
       <img class="fin-thumb" src="${thumbSrc}" alt="" onerror="this.style.display='none'">
       <div class="fin-info">

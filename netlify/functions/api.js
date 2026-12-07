@@ -1,5 +1,6 @@
 // API de Entel Precios: Netlify Function + MongoDB Atlas.
 // Cada petición exige un ID token de Firebase (login con Google) de un correo autorizado.
+const crypto = require('crypto');
 const { MongoClient } = require('mongodb');
 const { createRemoteJWKSet, jwtVerify } = require('jose');
 
@@ -21,6 +22,19 @@ async function defaultVerify(token) {
   });
   return payload;
 }
+
+
+// ----- Cloudinary (firmas en el servidor: el API secret nunca llega al navegador) -----
+function cldEnv() {
+  const cloud = process.env.CLOUDINARY_CLOUD_NAME, apiKey = process.env.CLOUDINARY_API_KEY, secret = process.env.CLOUDINARY_API_SECRET;
+  if (!cloud || !apiKey || !secret) throw new HttpError(500, 'Faltan las variables de Cloudinary en Netlify');
+  return { cloud, apiKey, secret };
+}
+function cldSign(params, secret) {
+  const base = Object.keys(params).filter(k => params[k] !== '' && params[k] != null).sort().map(k => k + '=' + params[k]).join('&');
+  return crypto.createHash('sha1').update(base + secret).digest('hex');
+}
+const slug = s => key(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 100) || 'equipo';
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const key = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -81,18 +95,21 @@ function makeHandler({ getDb = defaultGetDb, verify = defaultVerify } = {}) {
       const db = await getDb();
 
       if (m === 'GET' && path === '/bootstrap') {
-        const [settings, me, skus, equipos] = await Promise.all([
+        const [settings, me, skus, equipos, fotos] = await Promise.all([
           db.collection('settings').findOne({ _id: 'global' }),
           db.collection('users').findOne({ _id: email }),
           db.collection('skus').find({}).toArray(),
           db.collection('equipos').find({}).toArray(),
+          db.collection('fotos').find({}).toArray(),
         ]);
+        const fotoMap = {}; fotos.forEach(f => { fotoMap[f._id] = { url: f.url }; });
         const skuMap = {}; skus.forEach(s => { skuMap[s._id] = { modelo: s.modelo, texto: s.texto }; });
         return json(200, {
           email,
           settings: { speech: (settings && settings.speech) || null, hidden: (settings && settings.hidden) || null },
           theme: (me && me.theme) || null,
           skus: skuMap,
+          fotos: fotoMap,
           equipos: equipos.map(({ _id, updatedAt, ...e }) => e),
         });
       }
@@ -114,6 +131,38 @@ function makeHandler({ getDb = defaultGetDb, verify = defaultVerify } = {}) {
         if (body.reset) { await db.collection('skus').deleteOne({ _id: key(modelo) }); return json(200, { ok: true }); }
         const texto = str(body.texto, 4000);
         await db.collection('skus').updateOne({ _id: key(modelo) }, { $set: { modelo, texto, updatedAt: new Date(), updatedBy: email } }, { upsert: true });
+        return json(200, { ok: true });
+      }
+
+      if (m === 'POST' && path === '/foto/sign') {
+        const { cloud, apiKey, secret } = cldEnv();
+        const modelo = str(body.modelo, 200).trim();
+        if (!modelo) throw new HttpError(400, 'Falta el equipo');
+        const params = { folder: 'entel-equipos', invalidate: 'true', overwrite: 'true', public_id: slug(modelo), timestamp: String(Math.floor(Date.now() / 1000)) };
+        return json(200, { cloudName: cloud, apiKey, ...params, signature: cldSign(params, secret) });
+      }
+      if (m === 'PUT' && path === '/foto') {
+        const modelo = str(body.modelo, 200).trim();
+        if (!modelo) throw new HttpError(400, 'Falta el equipo');
+        const col = db.collection('fotos');
+        if (body.reset) {
+          const cur = await col.findOne({ _id: key(modelo) });
+          await col.deleteOne({ _id: key(modelo) });
+          // borra también el archivo en Cloudinary (si falla, no es grave)
+          try {
+            if (cur && cur.public_id) {
+              const { cloud, apiKey, secret } = cldEnv();
+              const p = { invalidate: 'true', public_id: cur.public_id, timestamp: String(Math.floor(Date.now() / 1000)) };
+              const form = new URLSearchParams({ ...p, api_key: apiKey, signature: cldSign(p, secret) });
+              await fetch('https://api.cloudinary.com/v1_1/' + cloud + '/image/destroy', { method: 'POST', body: form });
+            }
+          } catch (e) { console.warn('No se pudo borrar en Cloudinary', e.message); }
+          return json(200, { ok: true });
+        }
+        const url = str(body.url, 500), pid = str(body.public_id, 200);
+        const cloud = process.env.CLOUDINARY_CLOUD_NAME;
+        if (!cloud || !url.startsWith('https://res.cloudinary.com/' + cloud + '/image/upload/') || !pid.startsWith('entel-equipos/')) throw new HttpError(400, 'Foto inválida');
+        await col.updateOne({ _id: key(modelo) }, { $set: { modelo, url, public_id: pid, updatedAt: new Date(), updatedBy: email } }, { upsert: true });
         return json(200, { ok: true });
       }
       if (m === 'POST' && path === '/equipos') {
