@@ -23,14 +23,16 @@ function toggleImgFilterF(){
 }
 
 let FOTOS={};
-function fotoUrl(modelo,w){
-  const f=FOTOS[normNombre(modelo)]; if(!f||!f.url) return null;
+let FOTO_SLOT=1;
+function fotosOf(modelo){ const f=FOTOS[normNombre(modelo)]; return (f&&f.fotos)||[]; }
+function fotoUrl(modelo,w,i=0){
+  const f=fotosOf(modelo)[i]; if(!f||!f.url) return null;
   return f.url.replace('/image/upload/','/image/upload/f_auto,q_auto'+(w?',w_'+w:'')+'/');
 }
 function thumbFor(modelo){ return fotoUrl(modelo,160) || `../assets/img/${modelo}.png`; }
 
 function hasImg(modelo){
-  if(Object.keys(FOTOS).length) return !!FOTOS[normNombre(modelo)];
+  if(Object.keys(FOTOS).length) return fotosOf(modelo).length>0;
   // Check by attempting to match with CAT_PRODUCTS OR by trying img path
   // We use a precomputed set if available, else rely on CAT_PRODUCTS names
   if(typeof _IMG_CACHE !== 'undefined') return _IMG_CACHE.has(normNombre(modelo));
@@ -144,7 +146,7 @@ function setEQ(e){
   const cf = fotoUrl(nombre,800);
   if(cf){ imgEl.onerror=function(){ this.style.display='none'; }; imgEl.src = cf; }
   else imgEl.src = `../assets/img/${nombre}.png`;
-  g('foto-del').style.display = cf ? 'inline-block' : 'none';
+  renderFotoRow(nombre);
   // SKUs debajo
   skuCancel(); renderSku();
   document.getElementById('seb').classList.add('show');
@@ -160,16 +162,40 @@ function openImgModal(){
   const overlay = el('div','imgm-overlay');
   const box = el('div','imgm-box');
   const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
-  const onKey = e => { if(e.key==='Escape') close(); };
+  const onKey = e => { if(e.key==='Escape') close(); if(e.key==='ArrowLeft') move(-1); if(e.key==='ArrowRight') move(1); };
 
   const imgWrap = el('div','imgm-imgwrap');
-  const img = el('img','imgm-img'); img.src = imgEl.src; img.alt = '';
+  // Fotos del equipo (hasta 3) en alta resolución (1600 px) para verlas nítidas al ampliar
+  const nFotos = SEQ ? fotosOf(SEQ.modelo).length : 0;
+  let idx = 0, orig = null, cnt = null;
+  const img = el('img','imgm-img'); img.alt = '';
+  const show = i => {
+    idx = i;
+    img.src = fotoUrl(SEQ.modelo, 1600, i) || imgEl.src;
+    if (orig) orig.href = fotoUrl(SEQ.modelo, 0, i) || imgEl.src;
+    if (cnt) cnt.textContent = (i + 1) + ' / ' + nFotos;
+  };
+  const move = d => { if (nFotos > 1) show((idx + d + nFotos) % nFotos); };
   imgWrap.appendChild(img);
+  if (nFotos > 1) {
+    const prev = el('button','imgm-nav imgm-prev','‹'); prev.setAttribute('aria-label','Foto anterior'); prev.onclick = () => move(-1);
+    const next = el('button','imgm-nav imgm-next','›'); next.setAttribute('aria-label','Foto siguiente'); next.onclick = () => move(1);
+    cnt = el('div','imgm-count','');
+    imgWrap.append(prev, next, cnt);
+  }
 
   const info = el('div','imgm-info');
   info.appendChild(el('div','imgm-name', document.getElementById('sen').textContent));
   info.appendChild(el('div','imgm-lbl','📋 SKUs disponibles'));
   info.appendChild(el('div','imgm-sku', (skuEl && !skuEl.classList.contains('empty') && skuEl.textContent) || 'Sin SKU registrado'));
+  if (nFotos) {
+    orig = el('a','imgm-orig','🔍 Abrir foto original (para copiar)');
+    orig.target = '_blank'; orig.rel = 'noopener';
+    info.appendChild(orig);
+    show(0);
+  } else {
+    img.src = imgEl.src;
+  }
 
   const btn = el('button','imgm-close','✕'); btn.setAttribute('aria-label','Cerrar'); btn.onclick = close;
 
@@ -599,31 +625,55 @@ window.initCloud=async function(user){
   }
 };
 
-/* ===== FOTOS (Cloudinary) ===== */
+/* ===== FOTOS (Cloudinary): hasta 3 por equipo ===== */
+function renderFotoRow(modelo){
+  const row=document.getElementById('foto-row'); if(!row) return;
+  const fotos=fotosOf(modelo);
+  row.querySelectorAll('.foto-btn').forEach(b=>b.remove());
+  for(let s=1;s<=3;s++){
+    const tiene=fotos.some(f=>f.slot===s);
+    const b=document.createElement('button');
+    b.className='sku-edit-btn foto-btn';
+    b.textContent=tiene?'🔄 Cambiar foto '+s:'📷 Agregar foto '+s;
+    b.onclick=()=>{ FOTO_SLOT=s; document.getElementById('foto-file').click(); };
+    row.appendChild(b);
+    if(tiene){
+      const d=document.createElement('button');
+      d.className='sku-edit-btn foto-btn'; d.textContent='🗑 Quitar '+s;
+      d.onclick=()=>fotoQuitar(s);
+      row.appendChild(d);
+    }
+  }
+}
 async function fotoSubir(ev){
   const file=ev.target.files[0]; ev.target.value='';
   if(!file||!SEQ) return;
   if(!CLOUD.on){ toast('⚠️ Necesitas la conexión a la nube para subir fotos'); return; }
   if(!/^image\//.test(file.type)){ toast('⚠️ Elige una imagen (JPG, PNG o WEBP)'); return; }
   if(file.size>8*1024*1024){ toast('⚠️ La foto pesa más de 8 MB'); return; }
-  const modelo=SEQ.modelo;
+  const modelo=SEQ.modelo, slot=FOTO_SLOT;
   try{
-    toast('⏳ Subiendo foto...');
-    const sg=await api('POST','/foto/sign',{modelo});
+    toast('⏳ Subiendo foto '+slot+'...');
+    const sg=await api('POST','/foto/sign',{modelo,slot});
     const fd=new FormData();
     fd.append('file',file); fd.append('api_key',sg.apiKey); fd.append('timestamp',sg.timestamp); fd.append('signature',sg.signature);
     fd.append('folder',sg.folder); fd.append('public_id',sg.public_id); fd.append('overwrite',sg.overwrite); fd.append('invalidate',sg.invalidate);
     const r=await fetch('https://api.cloudinary.com/v1_1/'+sg.cloudName+'/image/upload',{method:'POST',body:fd});
     const d=await r.json();
     if(!r.ok) throw new Error((d.error&&d.error.message)||'Cloudinary rechazó la foto');
-    await api('PUT','/foto',{modelo,url:d.secure_url,public_id:d.public_id});
-    FOTOS[normNombre(modelo)]={url:d.secure_url};
-    toast('✅ Foto guardada'); renderList(); if(SEQ&&SEQ.modelo===modelo) setEQ(SEQ);
+    await api('PUT','/foto',{modelo,slot,url:d.secure_url,public_id:d.public_id});
+    const lista=fotosOf(modelo).filter(f=>f.slot!==slot).concat([{slot,url:d.secure_url}]).sort((a,b)=>a.slot-b.slot);
+    FOTOS[normNombre(modelo)]={fotos:lista};
+    toast('✅ Foto '+slot+' guardada'); renderList(); if(SEQ&&SEQ.modelo===modelo) setEQ(SEQ);
   }catch(e){ toast('⚠️ No se subió la foto: '+e.message); }
 }
-async function fotoQuitar(){
-  if(!SEQ||!CLOUD.on||!confirm('¿Quitar la foto de este equipo?')) return;
-  try{ await api('PUT','/foto',{modelo:SEQ.modelo,reset:true}); delete FOTOS[normNombre(SEQ.modelo)]; toast('Foto quitada'); renderList(); setEQ(SEQ); }
+async function fotoQuitar(slot){
+  if(!SEQ||!CLOUD.on||!confirm('¿Quitar la foto '+slot+' de este equipo?')) return;
+  try{
+    await api('PUT','/foto',{modelo:SEQ.modelo,slot,reset:true});
+    FOTOS[normNombre(SEQ.modelo)]={fotos:fotosOf(SEQ.modelo).filter(f=>f.slot!==slot)};
+    toast('Foto '+slot+' quitada'); renderList(); setEQ(SEQ);
+  }
   catch(e){ toast('⚠️ '+e.message); }
 }
 

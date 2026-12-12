@@ -75,6 +75,25 @@ function cleanEquipo(x) {
   };
 }
 
+// ----- Fotos: hasta 3 por equipo (ranuras 1 a 3) -----
+const MAX_FOTOS = 3;
+function parseSlot(v) {
+  const s = Number(v);
+  if (!Number.isInteger(s) || s < 1 || s > MAX_FOTOS) throw new HttpError(400, 'Ranura de foto inválida');
+  return s;
+}
+// Un equipo guarda { fotos: { "1": {url, public_id}, "2": ..., "3": ... } }.
+// Los registros viejos (una sola url) cuentan como la ranura 1.
+function fotosDe(doc) {
+  if (!doc) return {};
+  if (doc.fotos) return { ...doc.fotos };
+  return doc.url ? { 1: { url: doc.url, public_id: doc.public_id } } : {};
+}
+function listaFotos(doc) {
+  const obj = fotosDe(doc);
+  return Object.keys(obj).map(Number).sort((a, b) => a - b).map(s => ({ slot: s, url: obj[s].url }));
+}
+
 function makeHandler({ getDb = defaultGetDb, verify = defaultVerify } = {}) {
   return async function handler(event) {
     try {
@@ -102,7 +121,7 @@ function makeHandler({ getDb = defaultGetDb, verify = defaultVerify } = {}) {
           db.collection('equipos').find({}).toArray(),
           db.collection('fotos').find({}).toArray(),
         ]);
-        const fotoMap = {}; fotos.forEach(f => { fotoMap[f._id] = { url: f.url }; });
+        const fotoMap = {}; fotos.forEach(f => { fotoMap[f._id] = { fotos: listaFotos(f) }; });
         const skuMap = {}; skus.forEach(s => { skuMap[s._id] = { modelo: s.modelo, texto: s.texto }; });
         return json(200, {
           email,
@@ -138,21 +157,31 @@ function makeHandler({ getDb = defaultGetDb, verify = defaultVerify } = {}) {
         const { cloud, apiKey, secret } = cldEnv();
         const modelo = str(body.modelo, 200).trim();
         if (!modelo) throw new HttpError(400, 'Falta el equipo');
-        const params = { folder: 'entel-equipos', invalidate: 'true', overwrite: 'true', public_id: slug(modelo), timestamp: String(Math.floor(Date.now() / 1000)) };
+        const slot = parseSlot(body.slot);
+        const params = { folder: 'entel-equipos', invalidate: 'true', overwrite: 'true', public_id: slug(modelo) + '-' + slot, timestamp: String(Math.floor(Date.now() / 1000)) };
         return json(200, { cloudName: cloud, apiKey, ...params, signature: cldSign(params, secret) });
       }
       if (m === 'PUT' && path === '/foto') {
         const modelo = str(body.modelo, 200).trim();
         if (!modelo) throw new HttpError(400, 'Falta el equipo');
+        const slot = parseSlot(body.slot);
         const col = db.collection('fotos');
+        const cur = await col.findOne({ _id: key(modelo) });
+        const obj = fotosDe(cur);
+        const guardar = () => col.updateOne(
+          { _id: key(modelo) },
+          { $set: { modelo, fotos: obj, updatedAt: new Date(), updatedBy: email }, $unset: { url: '', public_id: '' } },
+          { upsert: true }
+        );
         if (body.reset) {
-          const cur = await col.findOne({ _id: key(modelo) });
-          await col.deleteOne({ _id: key(modelo) });
+          const old = obj[slot];
+          delete obj[slot];
+          await guardar();
           // borra también el archivo en Cloudinary (si falla, no es grave)
           try {
-            if (cur && cur.public_id) {
+            if (old && old.public_id) {
               const { cloud, apiKey, secret } = cldEnv();
-              const p = { invalidate: 'true', public_id: cur.public_id, timestamp: String(Math.floor(Date.now() / 1000)) };
+              const p = { invalidate: 'true', public_id: old.public_id, timestamp: String(Math.floor(Date.now() / 1000)) };
               const form = new URLSearchParams({ ...p, api_key: apiKey, signature: cldSign(p, secret) });
               await fetch('https://api.cloudinary.com/v1_1/' + cloud + '/image/destroy', { method: 'POST', body: form });
             }
@@ -162,7 +191,8 @@ function makeHandler({ getDb = defaultGetDb, verify = defaultVerify } = {}) {
         const url = str(body.url, 500), pid = str(body.public_id, 200);
         const cloud = process.env.CLOUDINARY_CLOUD_NAME;
         if (!cloud || !url.startsWith('https://res.cloudinary.com/' + cloud + '/image/upload/') || !pid.startsWith('entel-equipos/')) throw new HttpError(400, 'Foto inválida');
-        await col.updateOne({ _id: key(modelo) }, { $set: { modelo, url, public_id: pid, updatedAt: new Date(), updatedBy: email } }, { upsert: true });
+        obj[slot] = { url, public_id: pid };
+        await guardar();
         return json(200, { ok: true });
       }
       if (m === 'POST' && path === '/equipos') {
