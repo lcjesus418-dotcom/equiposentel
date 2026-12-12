@@ -112,10 +112,8 @@
         <div id="sku-view">
           <div class="seb-sku-lbl">📋 SKUs disponibles <button class="sku-edit-btn" onclick="skuEdit()">✏️ Editar</button></div>
           <div class="seb-sku" id="seb-sku"></div>
-          <div class="foto-row">
+          <div class="foto-row" id="foto-row">
             <input type="file" id="foto-file" accept="image/*" style="display:none" onchange="fotoSubir(event)">
-            <button class="sku-edit-btn foto-btn" onclick="document.getElementById('foto-file').click()">📷 Subir / cambiar foto</button>
-            <button class="sku-edit-btn foto-btn" id="foto-del" onclick="fotoQuitar()" style="display:none">🗑 Quitar foto</button>
           </div>
         </div>
         <div id="sku-form" style="display:none">
