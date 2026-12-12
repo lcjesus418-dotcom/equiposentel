@@ -163,13 +163,21 @@ function openImgModal(){
   const onKey = e => { if(e.key==='Escape') close(); };
 
   const imgWrap = el('div','imgm-imgwrap');
-  const img = el('img','imgm-img'); img.src = imgEl.src; img.alt = '';
+  // Foto en alta resolución (1600 px) para que se vea nítida al ampliar
+  const cloudBig = SEQ ? fotoUrl(SEQ.modelo, 1600) : null;
+  const cloudFull = SEQ ? fotoUrl(SEQ.modelo, 0) : null;
+  const img = el('img','imgm-img'); img.src = cloudBig || imgEl.src; img.alt = '';
   imgWrap.appendChild(img);
 
   const info = el('div','imgm-info');
   info.appendChild(el('div','imgm-name', document.getElementById('sen').textContent));
   info.appendChild(el('div','imgm-lbl','📋 SKUs disponibles'));
   info.appendChild(el('div','imgm-sku', (skuEl && !skuEl.classList.contains('empty') && skuEl.textContent) || 'Sin SKU registrado'));
+  if(cloudFull){
+    const a = el('a','imgm-orig','🔍 Abrir foto original (para copiar)');
+    a.href = cloudFull; a.target = '_blank'; a.rel = 'noopener';
+    info.appendChild(a);
+  }
 
   const btn = el('button','imgm-close','✕'); btn.setAttribute('aria-label','Cerrar'); btn.onclick = close;
 
