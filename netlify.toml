@@ -16,6 +16,14 @@
   to = "/.netlify/functions/api/:splat"
   status = 200
 
+# Login de Firebase en el mismo dominio que la web (evita que el celular pierda la sesión
+# al volver de Google). Se reenvía al handler de Firebase del proyecto precios-equipos.
+[[redirects]]
+  from = "/__/auth/*"
+  to = "https://precios-equipos.firebaseapp.com/__/auth/:splat"
+  status = 200
+  force = true
+
 # El acceso real a /app/* lo controla Firebase en el navegador
 # y la API verifica el token de Google en el servidor.
 [[redirects]]

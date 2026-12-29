@@ -5,7 +5,10 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signO
 
 const firebaseConfig = {
   apiKey: "AIzaSyBYytiA8_2SJ8RLSXJeH5ldF4ct538YSWI",
-  authDomain: "precios-equipos.firebaseapp.com",
+  // En Netlify usamos el mismo dominio de la web (ver netlify.toml, /__/auth/*).
+  authDomain: /netlify\.app$/.test(window.location.hostname)
+    ? window.location.hostname
+    : "precios-equipos.firebaseapp.com",
   projectId: "precios-equipos",
   storageBucket: "precios-equipos.firebasestorage.app",
   messagingSenderId: "559835405503",
