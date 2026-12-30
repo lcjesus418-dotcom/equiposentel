@@ -1,6 +1,6 @@
 /* ===== CONFIGURACIÓN FIREBASE ===== */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, onAuthStateChanged }
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 const firebaseConfig = {
@@ -36,16 +36,8 @@ async function verificarAcceso(user) {
   }
 }
 
-// En celulares las ventanas emergentes (popup) suelen fallar; ahí se usa redirección.
-const esMovil = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-
 async function loginConGoogle() {
   try {
-    if (esMovil) {
-      // Redirige a Google y vuelve a la app; index.html y precios.html verifican el acceso al volver.
-      await signInWithRedirect(auth, provider);
-      return { ok: false, error: null };
-    }
     const result = await signInWithPopup(auth, provider);
     const user = result.user;
     const acc = await verificarAcceso(user);
